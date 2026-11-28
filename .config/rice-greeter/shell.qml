@@ -35,8 +35,21 @@ ShellRoot {
     }
     property string user: defaultUser
 
+    // The login shell /etc/passwd gives a user (for the "Shell (TTY)" session).
+    function shellOf(name) {
+        for (const line of passwd.text().split("\n")) {
+            const f = line.split(":")
+            if (f[0] === name && f[6] && !/nologin|false$/.test(f[6])) return f[6]
+        }
+        return "/bin/bash"
+    }
+
     // ---- Sessions: every Wayland session installed; Hyprland (uwsm) first ----
-    property var sessions: [{ name: "Hyprland (uwsm-managed)", exec: ["uwsm", "start", "-e", "-D", "Hyprland", "hyprland.desktop"] }]
+    // Last: "Shell (TTY)", a text login on this console with your own shell,
+    // for when the desktop will not start (start it from there with
+    // `uwsm start hyprland.desktop`).
+    readonly property var shellSession: ({ name: "Shell (TTY)", shell: true })
+    property var sessions: [{ name: "Hyprland (uwsm-managed)", exec: ["uwsm", "start", "-e", "-D", "Hyprland", "hyprland.desktop"] }, shellSession]
     property int sessionIndex: 0
     readonly property string sessionName: sessions[sessionIndex] ? sessions[sessionIndex].name : ""
     function cycleSession(dir) { sessionIndex = (sessionIndex + dir + sessions.length) % sessions.length }
@@ -57,6 +70,7 @@ ShellRoot {
                 if (list.length === 0) return
                 // uwsm-managed Hyprland first: it is how this desktop starts
                 list.sort((a, b) => (b.exec[0] === "uwsm") - (a.exec[0] === "uwsm"))
+                list.push(root.shellSession)
                 root.sessions = list
                 root.sessionIndex = 0
             }
@@ -102,7 +116,8 @@ ShellRoot {
         function onAuthFailure(message) { root.fail("incorrect password") }
         function onReadyToLaunch() {
             root.status = "logging in..."; root.statusIsError = false
-            Greetd.launch(root.sessions[root.sessionIndex].exec, [], true)
+            const s = root.sessions[root.sessionIndex]
+            Greetd.launch(s.shell ? [root.shellOf(root.user), "-l"] : s.exec, [], true)
         }
         function onError(error) {
             console.warn("greetd: " + error)
@@ -138,16 +153,20 @@ ShellRoot {
         function close(): void { quitProc.running = true }
     }
 
-    // ---- Windows: one per screen; the box only on the first ----
+    // ---- Windows: one per screen, each with the box ----
     // Under greetd the compositor gives each output one ordinary window; on
     // the desktop (preview) it is a full-screen overlay instead.
+    // The box goes on every screen (like the lock screen): with a screen
+    // plugged in at boot, the external one can be listed first, and a box only
+    // there left the laptop panel showing just the wallpaper. Typing goes to
+    // whichever window the compositor focuses; any box logs in.
     Variants {
         model: root.preview ? [] : Quickshell.screens
         FloatingWindow {
             required property var modelData
             screen: modelData
             color: Theme.surface
-            LoginBox { anchors.fill: parent; focus: true; app: root; primary: modelData === Quickshell.screens[0] }
+            LoginBox { anchors.fill: parent; focus: true; app: root; primary: true }
         }
     }
     Variants {
@@ -161,7 +180,7 @@ ShellRoot {
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.keyboardFocus: modelData === Quickshell.screens[0] ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
             WlrLayershell.namespace: "rice-greeter-preview"
-            LoginBox { anchors.fill: parent; focus: true; app: root; primary: modelData === Quickshell.screens[0] }
+            LoginBox { anchors.fill: parent; focus: true; app: root; primary: true }
         }
     }
 }

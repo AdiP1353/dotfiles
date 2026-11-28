@@ -8,7 +8,8 @@
 //
 // Keys: Up/Down/Tab move between rows, Left/Right change the session, Enter
 // on login moves to password, Enter on password logs in / unlocks, F1/F2
-// power, F3 shows/hides the password.
+// power, F3 shows/hides the password (F-keys only without Ctrl/Alt/Shift/Super,
+// so Ctrl+Alt+Fn console switching can never shut down or reboot).
 
 import QtQuick
 import Quickshell
@@ -65,6 +66,10 @@ FocusScope {
     }
 
     Keys.onPressed: event => {
+        // F1-F3 only on their own: Ctrl+Alt+F2 means "switch to tty2", and
+        // must never reach this as F2 (reboot) if the compositor passes it on.
+        const mods = Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier | Qt.ShiftModifier
+        if (event.key >= Qt.Key_F1 && event.key <= Qt.Key_F12 && (event.modifiers & mods)) return
         switch (event.key) {
         case Qt.Key_F1: box.app.power("poweroff"); break
         case Qt.Key_F2: box.app.power("reboot"); break
