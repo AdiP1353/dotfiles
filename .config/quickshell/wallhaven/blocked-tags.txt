@@ -1,0 +1,51 @@
+# Wallpapers with any of these tags are never suggested or shown.
+# One tag per line, matched by whole words, case-insensitive:
+#   "thigh" hides "thigh highs" and "white thigh highs", but "ass" does not hide "glass".
+# Wallhaven also marks some tags sketchy or nsfw; those are always hidden, listed here or not.
+# The first few are also left out of every wallhaven search (see SEARCH_EXCLUDE in taste.py).
+
+cleavage
+big boobs
+boobs
+breasts
+sideboob
+underboob
+mole on breast
+nipples
+ass
+butt
+panties
+pantsu
+underwear
+lingerie
+bra
+bikini
+swimwear
+swimsuit
+bunny girl
+bunny suit
+leotard
+thigh
+thighs
+thigh highs
+stockings
+pantyhose
+garter belt
+garter straps
+implied nude
+nude
+topless
+bottomless
+ecchi
+fanservice
+seductive
+spread legs
+hand(s) between legs
+crotch
+upskirt
+see-through clothing
+wet clothing
+bare shoulders
+belly
+belly button
+navel

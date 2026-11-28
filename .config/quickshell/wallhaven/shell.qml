@@ -111,23 +111,30 @@ ShellRoot {
         return row.swatches ? row.swatches.split(",") : []
     }
 
-    // Ids known to be blurry at full size (taste.py blurry): hidden everywhere.
-    property var blurryIds: ({})
+    // Hidden everywhere (taste.py hidden): wallpapers blurry at full size, or
+    // with a sketchy/nsfw or blocked tag. searchExclude ("-cleavage -thighs ...")
+    // goes into every wallhaven search so fewer of those are found at all.
+    property var hiddenIds: ({})
+    property string searchExclude: ""
     Process {
-        id: blurryProc
+        id: hiddenProc
         running: true
-        command: ["python3", root.taste, "blurry"]
+        command: ["python3", root.taste, "hidden"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const set = {}
-                try { for (const id of JSON.parse(text)) set[id] = true } catch (e) {}
-                root.blurryIds = set
+                try {
+                    const r = JSON.parse(text)
+                    for (const id of r.ids) set[id] = true
+                    root.searchExclude = r.exclude || ""
+                } catch (e) {}
+                root.hiddenIds = set
             }
         }
     }
 
     function addItem(it) {
-        if (blurryIds[it.id]) return
+        if (hiddenIds[it.id]) return
         itemsById[it.id] = it
         resultsModel.append({
             wid: it.id,
@@ -228,15 +235,22 @@ ShellRoot {
         stderr: StdioCollector { onStreamFinished: if (text.trim()) console.warn("taste.py: " + text) }
     }
 
+    function withExclusions(q) {
+        // "id:" and "like:" searches cannot be combined with other terms.
+        if (/^\s*(id|like):/i.test(q)) return q
+        return (q + " " + searchExclude).trim()
+    }
+
     function buildUrl(p) {
         let u = "https://wallhaven.cc/api/v1/search?categories=111&purity=100"
               + "&atleast=" + screenW + "x" + screenH + "&ratios=" + screenRatio + "&page=" + p
         if (searching) {
             // Search everything on wallhaven, best matches first, any date.
-            u += "&sorting=relevance&q=" + encodeURIComponent(query.trim())
+            u += "&sorting=relevance&q=" + encodeURIComponent(withExclusions(query.trim()))
         } else {
             const sort = tabs[tabIndex].id
             u += "&sorting=" + sort + "&order=desc"
+            if (searchExclude !== "") u += "&q=" + encodeURIComponent(searchExclude)
             if (sort === "toplist") u += "&topRange=1M"
             if (sort === "random" && seed !== "") u += "&seed=" + seed
         }
@@ -461,7 +475,7 @@ ShellRoot {
                 root.close()
             } else if (code === 3) {
                 // Blurry at full size: not applied, and hidden from now on.
-                const set = Object.assign({}, root.blurryIds); set[applyProc.wid] = true; root.blurryIds = set
+                const set = Object.assign({}, root.hiddenIds); set[applyProc.wid] = true; root.hiddenIds = set
                 if (applyProc.index >= 0 && applyProc.index < resultsModel.count
                         && resultsModel.get(applyProc.index).wid === applyProc.wid)
                     resultsModel.remove(applyProc.index)

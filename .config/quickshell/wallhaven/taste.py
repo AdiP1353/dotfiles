@@ -8,6 +8,7 @@ Data (all in ~/.local/state/rice/wallhaven/):
   events.jsonl      append-only log of everything you did (source of truth)
   items.json        metadata cache: every wallpaper seen, with tags when known
   impressions.json  how often each item was shown in "For you" without action
+  blocked.json      ids hidden for good: a tag was sketchy/nsfw or in blocked-tags.txt
 
 Commands (all print JSON on stdout):
   session [n]          ensure a candidate pool, return n wallpapers to rate
@@ -18,18 +19,34 @@ Commands (all print JSON on stdout):
   history              everything rated or skipped, newest first, with its rating
   check PATH [ID]      measure a downloaded wallpaper's sharpness (and remember it)
   blurry               ids known to be blurry at full size
+  hidden               ids never to show (blurry or blocked) + the search exclusions
   screen               the screen size and search filters in use
   refresh [budget]     background network work: tags, new candidates
+  retag [n]            re-fetch tags for up to n rated wallpapers saved before tag ratings were kept
   stats                what the model has learned (for debugging)
 
+What is never shown:
+  Wallhaven rates each tag as well as each wallpaper. A wallpaper marked "sfw"
+  can still carry sketchy or nsfw tags (cleavage, big boobs, ...), so any
+  wallpaper with such a tag, or with a tag in blocked-tags.txt, is hidden.
+  Search results come without tags, so a wallpaper is only suggested once its
+  tags have been fetched and checked. Searches also leave out the worst tags
+  (SEARCH_EXCLUDE) so fewer of them are found in the first place.
+
 How it scores (see score()):
-  Each tag, color and category gets a weight in -1..1 from your ratings:
-      w = (likes - dislikes) / (likes + dislikes + PRIOR)
-  where applying counts as 2 likes and old events fade (half-life 120 days).
-  A wallpaper's score adds up its tag, color and category weights, a bit of
+  Each tag, color and category gets a weight in -1..1 from your ratings,
+  measured against how often you like things in general (base rate b):
+      rate = (likes + PRIOR*b) / (likes + dislikes + PRIOR)
+      w    = (rate - b) / (1 - b)  when above average, (rate - b) / b below
+  so 0 means "as likely to be liked as anything else". Applying counts as 2
+  likes and old events fade (half-life 120 days). A wallpaper's score adds up
+  its tag, color and category weights, a penalty from its worst tag (one tag
+  you clearly dislike sinks it, however many neutral tags it has), a bit of
   popularity, and a bonus when several of your taste searches found it.
   "For you" picks greedily by score with a penalty for repeating the same
   tags, so it stays varied; things you keep scrolling past slowly sink.
+  Taste searches only use tags found in 2+ wallpapers you liked, and never
+  People or Clothing tags (those mostly find more of the same outfit).
 """
 
 import fcntl
@@ -93,6 +110,7 @@ STATE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.loc
 EVENTS = os.path.join(STATE, "events.jsonl")
 ITEMS = os.path.join(STATE, "items.json")
 IMPRESSIONS = os.path.join(STATE, "impressions.json")
+BLOCKED = os.path.join(STATE, "blocked.json")
 LOCK = os.path.join(STATE, "data.lock")
 REFRESH_LOCK = os.path.join(STATE, "refresh.lock")
 
@@ -110,6 +128,65 @@ REQUEST_GAP = 1.5           # seconds between API calls (limit is 45/min)
 POOL_CAP = 900              # unrated candidates kept
 
 STRENGTH = {"like": 1.0, "apply": 2.0, "dislike": -1.0}
+
+SEARCH_MIN_LIKED = 2                  # a tag must be in this many liked wallpapers to be searched
+SEARCH_SKIP_CATEGORIES = {"People", "Clothing"}
+ENRICH_IN_SESSION = 4                 # tag fetches a rating session may wait for when short
+
+
+# ---------------------------------------------------------------- what is never shown
+
+BLOCK_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "blocked-tags.txt")
+
+# Left out of every wallhaven search (kept short: it goes in the URL).
+SEARCH_EXCLUDE = ["cleavage", "big boobs", "thighs", "thigh highs", "pantyhose", "stockings",
+                  "underwear", "lingerie", "bikini", "swimwear", "panties", "ass",
+                  "implied nude", "bare shoulders"]
+EXCLUDE_Q = " ".join(f'-"{t}"' if " " in t else f"-{t}" for t in SEARCH_EXCLUDE)
+
+
+def _words(s):
+    return s.lower().replace("-", " ").replace("_", " ").split()
+
+
+def load_block_terms():
+    try:
+        with open(BLOCK_FILE) as f:
+            lines = f.read().splitlines()
+    except FileNotFoundError:
+        return []
+    terms = []
+    for line in lines:
+        line = line.split("#", 1)[0].strip()
+        if line:
+            terms.append(_words(line))
+    return terms
+
+
+BLOCK_TERMS = load_block_terms()
+
+
+def blocked_name(name):
+    """True if a tag name contains a blocked term as whole words ("thigh" in "white thigh highs")."""
+    w = _words(name)
+    for term in BLOCK_TERMS:
+        n = len(term)
+        if any(w[k:k + n] == term for k in range(len(w) - n + 1)):
+            return True
+    return False
+
+
+def bad_tag(t):
+    return t.get("purity", "sfw") != "sfw" or blocked_name(t.get("name", ""))
+
+
+def is_clean(item):
+    return not any(bad_tag(t) for t in item.get("tags") or [])
+
+
+def is_ready(item):
+    """Tags fetched (with their ratings) and none of them bad: safe to suggest."""
+    return item.get("tagged") is True and is_clean(item)
 
 
 # ---------------------------------------------------------------- storage
@@ -174,8 +251,10 @@ def normalize(w, source=None):
         "added": time.time(),
         "sources": {},
     }
-    if "tags" in w:
-        item["tags"] = [{"id": t["id"], "name": t["name"]} for t in w["tags"]]
+    if "tags" in w:   # only the details endpoint returns tags; search results do not
+        item["tags"] = [{"id": t["id"], "name": t["name"], "purity": t.get("purity", "sfw"),
+                         "category": t.get("category", "")} for t in w["tags"]]
+        item["tagged"] = True
     if source:
         item["sources"][source] = 1
     return item
@@ -190,9 +269,37 @@ def merge_item(items, new):
     for k in ("thumb", "full", "resolution", "category", "favorites", "colors", "purity"):
         if new.get(k):
             old[k] = new[k]
-    if new.get("tags"):
+    if new.get("tagged"):           # fresh from the details endpoint (may have no tags)
+        old["tags"] = new.get("tags", [])
+        old["tagged"] = True
+    elif new.get("tags") and not old.get("tagged"):
         old["tags"] = new["tags"]
     old.setdefault("sources", {}).update(new.get("sources", {}))
+
+
+def is_rated(st):
+    return bool(st and (st["rating"] or st["applied"]))
+
+
+def absorb(items, new, blocked, status):
+    """Merge new items. Unrated ones with a bad tag are dropped and remembered as blocked."""
+    for it in new:
+        i = it["id"]
+        if i in blocked:
+            continue
+        if it.get("tagged") and not is_clean(it) and not is_rated(status.get(i)):
+            blocked.add(i)
+            items.pop(i, None)
+            continue
+        merge_item(items, it)
+
+
+def load_blocked():
+    return set(load_json(BLOCKED, []))
+
+
+def save_blocked(blocked):
+    save_json(BLOCKED, sorted(blocked))
 
 
 # ---------------------------------------------------------------- learning
@@ -251,8 +358,13 @@ def features(item):
 
 
 def learn(items, status, now):
-    """Return feature -> weight in -1..1, plus tag names for display."""
+    """Return feature -> weight in -1..1 (0 = average), plus tag names for display.
+
+    Weights are measured against your overall like rate: you dislike far more
+    than you like, so judging against zero would make every common feature
+    (each category, most colors) look disliked."""
     pos, neg, names = {}, {}, {}
+    total_p = total_n = 0.0
     for i, st in status.items():
         s = strength_of(st, now)
         it = items.get(i)
@@ -260,22 +372,55 @@ def learn(items, status, now):
             continue
         for t in it.get("tags") or []:
             names[f"tag:{t['id']}"] = t["name"]
+        if s > 0:
+            total_p += s
+        else:
+            total_n -= s
         tags, colors, cat = features(it)
         for f in tags + colors + cat:
             if s > 0:
                 pos[f] = pos.get(f, 0) + s
             else:
                 neg[f] = neg.get(f, 0) - s
+    base = (total_p + 1) / (total_p + total_n + 2)
     weights = {}
     for f in set(pos) | set(neg):
         p, n = pos.get(f, 0), neg.get(f, 0)
-        weights[f] = (p - n) / (p + n + PRIOR)
+        rate = (p + PRIOR * base) / (p + n + PRIOR)
+        weights[f] = (rate - base) / (1 - base) if rate >= base else (rate - base) / base
     return weights, names, pos, neg
+
+
+def liked_support(items, status):
+    """feature -> how many wallpapers you liked or applied have it."""
+    out = {}
+    for i, st in status.items():
+        it = items.get(i)
+        if not it or not (st["rating"] == "like" or st["applied"]):
+            continue
+        for f in features(it)[0]:
+            out[f] = out.get(f, 0) + 1
+    return out
+
+
+def tag_info(items):
+    """'tag:<id>' -> {name, purity, category}, from any wallpaper whose tags carry them."""
+    out = {}
+    for it in items.values():
+        for t in it.get("tags") or []:
+            if t.get("category"):
+                out[f"tag:{t['id']}"] = t
+    return out
 
 
 def score(item, weights, impressions):
     tags, colors, cat = features(item)
-    tag_part = sum(weights.get(t, 0) for t in tags) / math.sqrt(len(tags)) if tags else 0
+    tag_ws = [weights.get(t, 0) for t in tags]
+    tag_part = sum(tag_ws) / math.sqrt(len(tags)) if tags else 0
+    # One clearly disliked tag sinks the wallpaper instead of being averaged
+    # away by its other (mostly unknown, so neutral) tags.
+    worst = min(tag_ws, default=0.0)
+    veto = 1.5 * min(0.0, worst + 0.15)
     color_part = sum(weights.get(c, 0) for c in colors) / len(colors) if colors else 0
     cat_part = sum(weights.get(c, 0) for c in cat)
     quality = min(1.0, math.log10(item.get("favorites", 0) + 1) / 3)
@@ -283,7 +428,7 @@ def score(item, weights, impressions):
     source_part = min(0.45, 0.15 * found_by)
     seen = min(6, impressions.get(item["id"], 0))
     checked = 0.3 if item.get("sharp") is True else 0.0   # known sharp: ahead of unchecked
-    return (1.0 * tag_part + 0.5 * color_part + 0.4 * cat_part
+    return (1.0 * tag_part + veto + 0.5 * color_part + 0.4 * cat_part
             + 0.25 * quality + source_part + checked - 0.08 * seen)
 
 
@@ -377,13 +522,17 @@ def record_sharpness(wid, edge, detail):
         save_json(ITEMS, items)
 
 
-def unrated(items, status, now):
+def unrated(items, status, now, ready=True):
+    """Candidates to suggest. ready=False also returns ones whose tags are not checked yet
+    (only for choosing what to fetch tags for; those are never shown)."""
     out = []
     for i, it in items.items():
         if not fits(it) or it.get("sharp") is False:
             continue
+        if ready and not is_ready(it):
+            continue
         st = status.get(i)
-        if st and (st["rating"] or st["applied"]):
+        if is_rated(st):
             continue
         if st and st["pass"] and now - st["pass"] < PASS_COOLDOWN:
             continue
@@ -426,12 +575,36 @@ def api(path, params=None):
 def search(params, source):
     p = dict(BASE_FILTERS)
     p.update(params)
+    p["q"] = (p.get("q", "") + " " + EXCLUDE_Q).strip()   # ("id:" queries cannot take these)
     data = api("search", p)
     return [normalize(w, source) for w in data.get("data", [])]
 
 
 def details(wid):
+    """The wallpaper with its tags (and each tag's rating). One API request."""
     return normalize(api(f"w/{wid}")["data"])
+
+
+def tag_query(name):
+    """Search term that requires a tag by name (quoted when it has spaces)."""
+    return f'+"{name}"' if " " in name else f"+{name}"
+
+
+def enrich_order(items, status, weights, impressions, now):
+    """Unchecked candidates to fetch tags for: mostly the best scored, some explore ones
+    (the rating session mixes those in, and they need tags too)."""
+    todo = [it for it in unrated(items, status, now, ready=False) if not it.get("tagged")]
+    best = [it for _, it in rank(todo, weights, impressions, len(todo), diversify=False)]
+    explore = [it for it in todo if set(it.get("sources", {})) <= {"explore"}]
+    random.shuffle(explore)
+    out, seen = [], set()
+    while best or explore:
+        src = explore if (len(out) % 3 == 2 and explore) or not best else best
+        it = src.pop(0)
+        if it["id"] not in seen:
+            seen.add(it["id"])
+            out.append(it)
+    return out
 
 
 def explore_fetch(budget):
@@ -455,22 +628,29 @@ def cmd_session(n=10):
         items = load_json(ITEMS, {})
         events = load_events()
     status = latest_status(events)
-    cands = unrated(items, status, now)
-    if len(cands) < 30:
-        try:
-            fresh = explore_fetch(2)
-        except Exception as e:  # offline or rate limited: rate what we have
-            fresh = []
-            print(f"explore fetch failed: {e}", file=sys.stderr)
-        with data_lock():
-            items = load_json(ITEMS, {})
-            for it in fresh:
-                merge_item(items, it)
-            save_json(ITEMS, items)
-        cands = unrated(items, status, now)
-
     weights, names, _, _ = learn(items, status, now)
     impressions = load_json(IMPRESSIONS, {})
+    cands = unrated(items, status, now)
+    if len(cands) < n:
+        # Only wallpapers with checked tags are shown. Short of them: fetch a
+        # few now (the background refresh normally keeps enough ready).
+        fresh = []
+        try:
+            if len(unrated(items, status, now, ready=False)) < 30:
+                fresh += explore_fetch(2)
+                for it in fresh:
+                    merge_item(items, it)
+            for it in enrich_order(items, status, weights, impressions, now)[:min(ENRICH_IN_SESSION, n - len(cands))]:
+                fresh.append(details(it["id"]))
+        except Exception as e:  # offline or rate limited: rate what we have
+            print(f"fetch failed: {e}", file=sys.stderr)
+        with data_lock():
+            items = load_json(ITEMS, {})
+            blocked = load_blocked()
+            absorb(items, fresh, blocked, status)
+            save_json(ITEMS, items)
+            save_blocked(blocked)
+        cands = unrated(items, status, now)
     n_rated = sum(1 for st in status.values() if st["rating"] or st["applied"])
     # Explore a lot while the model knows little, less as it learns.
     explore_share = max(0.3, 1.0 - n_rated / 60)
@@ -605,6 +785,37 @@ def cmd_blurry():
     return sorted(i for i, it in load_json(ITEMS, {}).items() if it.get("sharp") is False)
 
 
+def cmd_hidden():
+    """What the picker hides everywhere, and the exclusions it adds to its own searches."""
+    items = load_json(ITEMS, {})
+    status = latest_status(load_events())
+    # Wallpapers you already liked or applied stay visible in Liked and Rated.
+    ids = {i for i, it in items.items()
+           if it.get("sharp") is False
+           or (it.get("tagged") and not is_clean(it) and not is_rated(status.get(i)))}
+    return {"ids": sorted(ids | load_blocked()), "exclude": EXCLUDE_Q}
+
+
+def cmd_retag(n=400):
+    """Fetch tags (with their ratings) again for rated wallpapers saved before those were kept."""
+    with data_lock():
+        items = load_json(ITEMS, {})
+        status = latest_status(load_events())
+    todo = [i for i, st in status.items() if is_rated(st) and i in items and not items[i].get("tagged")][:n]
+    got = []
+    try:
+        for i in todo:
+            got.append(details(i))
+    except (RateLimited, urllib.error.URLError, TimeoutError) as e:
+        print(f"stopped early: {e!r}", file=sys.stderr)
+    with data_lock():
+        items = load_json(ITEMS, {})
+        for it in got:
+            merge_item(items, it)
+        save_json(ITEMS, items)
+    return {"retagged": len(got), "left": len(todo) - len(got)}
+
+
 def precheck(items, status, weights, now, limit):
     """Download and measure the best unchecked candidates (background)."""
     os.makedirs(FULL_CACHE, exist_ok=True)
@@ -637,7 +848,26 @@ def precheck(items, status, weights, now, limit):
     return done
 
 
-def cmd_refresh(budget=20):
+def search_tags(items, status, weights, names):
+    """Tags worth searching: liked in SEARCH_MIN_LIKED+ wallpapers, clean, not People/Clothing.
+
+    One liked wallpaper carries ~17 tags, most of them incidental (handbags,
+    numbers, ...); searching those mostly finds unrelated character art."""
+    support = liked_support(items, status)
+    info = tag_info(items)
+    out = []
+    for f, w in weights.items():
+        if not f.startswith("tag:") or w <= 0.15 or support.get(f, 0) < SEARCH_MIN_LIKED:
+            continue
+        t = info.get(f, {"name": names.get(f, "")})
+        if not t.get("name") or bad_tag(t) or t.get("category") in SEARCH_SKIP_CATEGORIES:
+            continue
+        out.append((w, f, t["name"]))
+    out.sort(reverse=True)
+    return out
+
+
+def cmd_refresh(budget=36):
     ensure_dir()
     lockf = open(REFRESH_LOCK, "a")
     try:
@@ -650,7 +880,7 @@ def cmd_refresh(budget=20):
         items = load_json(ITEMS, {})
         events = load_events()
     status = latest_status(events)
-    found, enriched, used = [], [], 0
+    found, enriched, more, used = [], [], [], 0
     log = []
 
     def spend():
@@ -659,10 +889,10 @@ def cmd_refresh(budget=20):
         return used <= budget
 
     try:
-        # 1. Tags for rated wallpapers (the model learns from these).
+        # 1. Tags for rated wallpapers (the model learns from these), newest first.
         rated = sorted((st["t"], i) for i, st in status.items()
-                       if (st["rating"] or st["applied"]) and i in items and not items[i].get("tags"))
-        for _, i in reversed(rated[-8:]):
+                       if is_rated(st) and i in items and not items[i].get("tagged"))
+        for _, i in reversed(rated[-4:]):
             if not spend():
                 break
             enriched.append(details(i))
@@ -679,18 +909,16 @@ def cmd_refresh(budget=20):
         cat_mask = "".join(cats) if "1" in cats else "111"
 
         # 2. Search your best tags (some randomness so it keeps finding new ones).
-        good_tags = sorted(((w, f) for f, w in weights.items() if f.startswith("tag:") and w > 0.15),
-                           reverse=True)[:8]
+        good_tags = search_tags(items, status, weights, names)[:8]
         random.shuffle(good_tags)
         good_tags = sorted(good_tags[:3], reverse=True)
-        for w, f in good_tags:
+        for w, f, name in good_tags:
             if not spend():
                 break
-            tid = f.split(":")[1]
-            got = search({"q": f"id:{tid}", "sorting": random.choice(["favorites", "toplist", "relevance"]),
+            got = search({"q": tag_query(name), "sorting": random.choice(["favorites", "toplist", "relevance"]),
                           "topRange": "1y", "categories": cat_mask, "page": random.randint(1, 3)}, f)
             found += got
-            log.append(f"tag {names.get(f, tid)}: {len(got)}")
+            log.append(f"tag {name}: {len(got)}")
 
         # 3. Search your best color.
         good_colors = sorted(((w, f) for f, w in weights.items() if f.startswith("color:") and w > 0.2),
@@ -714,35 +942,35 @@ def cmd_refresh(budget=20):
 
         with data_lock():
             fresh = load_json(ITEMS, {})
-            for it in enriched + found:
-                merge_item(fresh, it)
+            blocked = load_blocked()
+            absorb(fresh, enriched + found, blocked, status)
             items = fresh
             save_json(ITEMS, items)
+            save_blocked(blocked)
 
-        # 5. Tags for the most promising candidates, so scoring sharpens.
+        # 5. The rest of the budget fetches tags for candidates: nothing is
+        #    suggested until its tags are known to be clean.
         status = latest_status(load_events())
         impressions = load_json(IMPRESSIONS, {})
-        top = [it for _, it in rank(unrated(items, status, now), weights, impressions, 30, diversify=False)
-               if not it.get("tags")]
-        more = []
-        for it in top:
+        for it in enrich_order(items, status, weights, impressions, now):
             if not spend():
                 break
             more.append(details(it["id"]))
-        log.append(f"enriched {len(enriched) + len(more)}")
     except RateLimited:
         log.append("rate limited, stopped early")
-        more = locals().get("more", [])
     except (urllib.error.URLError, TimeoutError) as e:
         log.append(f"network error: {e}")
-        more = locals().get("more", [])
 
     with data_lock():
         items = load_json(ITEMS, {})
-        for it in enriched + found + more:
-            merge_item(items, it)
-        prune(items, latest_status(load_events()), now)
+        blocked = load_blocked()
+        before = len(blocked)
+        status = latest_status(load_events())
+        absorb(items, enriched + found + more, blocked, status)
+        prune(items, status, now, blocked)
         save_json(ITEMS, items)
+        save_blocked(blocked)
+    log.append(f"tagged {len(enriched) + len(more)}, blocked {len(blocked) - before}")
     # Measure the best unchecked candidates at full size (blurry ones are then
     # never offered; sharp ones stay cached for an instant apply).
     try:
@@ -756,12 +984,16 @@ def cmd_refresh(budget=20):
     return {"requests": min(used, budget), "log": log, "pool": len(items)}
 
 
-def prune(items, status, now):
-    """Keep every rated item; keep the best and newest unrated candidates."""
+def prune(items, status, now, blocked):
+    """Keep every rated item; drop candidates with bad tags (remembered as blocked);
+    keep the best and newest of the rest."""
+    for i, it in list(items.items()):
+        if not is_rated(status.get(i)) and it.get("tagged") and not is_clean(it):
+            blocked.add(i)
+            del items[i]
     weights, _, _, _ = learn(items, status, now)
     impressions = load_json(IMPRESSIONS, {})
-    cands = [it for i, it in items.items()
-             if not (status.get(i) and (status[i]["rating"] or status[i]["applied"]))]
+    cands = [it for i, it in items.items() if not is_rated(status.get(i))]
     if len(cands) <= POOL_CAP:
         return
     by_score = sorted(cands, key=lambda it: -score(it, weights, impressions))
@@ -778,10 +1010,15 @@ def cmd_stats():
     status = latest_status(load_events())
     weights, names, pos, neg = learn(items, status, now)
     tags = sorted(((w, names.get(f, f)) for f, w in weights.items() if f.startswith("tag:")), reverse=True)
+    cands = unrated(items, status, now, ready=False)
     return {
         "pool": len(items),
-        "rated": sum(1 for st in status.values() if st["rating"] or st["applied"]),
+        "rated": sum(1 for st in status.values() if is_rated(st)),
         "liked": sum(1 for st in status.values() if st["rating"] == "like" or st["applied"]),
+        "ready": sum(1 for it in cands if is_ready(it)),
+        "untagged": sum(1 for it in cands if not it.get("tagged")),
+        "blocked": len(load_blocked()),
+        "search_tags": [f"{n} {w:+.2f}" for w, _, n in search_tags(items, status, weights, names)[:10]],
         "top_tags": [f"{n} {w:+.2f}" for w, n in tags[:10]],
         "bottom_tags": [f"{n} {w:+.2f}" for w, n in tags[-5:]],
         "colors": {f: round(w, 2) for f, w in weights.items() if f.startswith("color:")},
@@ -808,10 +1045,14 @@ def main(argv):
         out = cmd_check(args[0], args[1] if len(args) > 1 else "")
     elif cmd == "blurry":
         out = cmd_blurry()
+    elif cmd == "hidden":
+        out = cmd_hidden()
+    elif cmd == "retag":
+        out = cmd_retag(int(args[0]) if args else 400)
     elif cmd == "screen":
         out = {"width": SCREEN_W, "height": SCREEN_H, "filters": BASE_FILTERS}
     elif cmd == "refresh":
-        out = cmd_refresh(int(args[0]) if args else 20)
+        out = cmd_refresh(int(args[0]) if args else 36)
     elif cmd == "stats":
         out = cmd_stats()
     else:
