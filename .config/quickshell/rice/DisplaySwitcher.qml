@@ -7,11 +7,18 @@
 //   second screen only   laptop panel off, external on
 // Keys: Up/Down (or SUPER + P again) to move, Enter to apply, Esc to close.
 //
-// Applied live through `hyprctl eval` (Hyprland here uses a Lua config) and
-// saved to ~/.config/hypr/display-mode.lua, which config/monitors.lua loads
-// after nwg-displays' layout, so the choice survives reloads and reboots.
-// "second screen only" is applied live but never saved: booting without the
-// external screen plugged in must never leave every display switched off.
+// Saved to ~/.config/hypr/display-mode.lua, which config/monitors.lua loads
+// after nwg-displays' layout, then applied with `hyprctl reload`, so the
+// choice survives reloads, replugs and reboots. (`hyprctl eval` of
+// hl.monitor() only adds a rule and never applies it, and the Lua config has
+// no `hyprctl keyword monitor`, so a reload is the way to apply it.)
+// "second screen only" goes to $XDG_RUNTIME_DIR/rice-display-mode.lua instead,
+// which lasts until logout/reboot: booting without the external screen plugged
+// in must never leave every display switched off.
+// The external screen uses its largest mode ("highres"): scalers and
+// projectors often name 1280x720 as "preferred" and look blurry with it.
+// Every rule sets mirror and disabled explicitly, because a later
+// hl.monitor() keeps fields an earlier rule (nwg-displays) set.
 
 import QtQuick
 import Quickshell
@@ -79,12 +86,13 @@ PanelWindow {
 
     function luaFor(id) {
         const I = win.internal, E = win.external
-        const on = (o, pos, extra) => 'hl.monitor({ output = "' + o + '", mode = "' + (o === I ? "highrr" : "preferred")
-                                      + '", position = "' + pos + '", scale = 1' + (extra || "") + ' })'
+        const on = (o, pos, mirror) => 'hl.monitor({ output = "' + o + '", mode = "' + (o === I ? "highrr" : "highres")
+                                        + '", position = "' + pos + '", scale = 1, mirror = "' + (mirror || "")
+                                        + '", disabled = false })'
         const off = o => 'hl.monitor({ output = "' + o + '", disabled = true })'
         switch (id) {
         case "pc":        return E ? [on(I, "0x0"), off(E)] : [on(I, "0x0")]
-        case "duplicate": return [on(I, "0x0"), on(E, "auto", ', mirror = "' + I + '"')]
+        case "duplicate": return [on(I, "0x0"), on(E, "auto", I)]
         case "extend":    return [on(I, "0x0"), on(E, "auto-right")]
         case "second":    return [on(E, "0x0"), off(I)]
         }
@@ -94,21 +102,19 @@ PanelWindow {
     function apply() {
         const m = modes[selected]
         if (!available(m.id)) { status = "no second screen connected"; return }
-        const lines = luaFor(m.id)
-        applyProc.command = ["hyprctl", "eval", lines.join("\n")]
+        const lines = ["-- Display mode chosen with SUPER + P (rice display switcher): " + m.label].concat(luaFor(m.id))
+        // Saved for reloads and reboots; "second" only for this session (see the header).
+        const saved = Quickshell.env("HOME") + "/.config/hypr/display-mode.lua"
+        const session = (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/rice-display-mode.lua"
+        // $1 = file to write, $2 = file to remove (or ""), rest = lines; then reload to apply.
+        applyProc.command = ["sh", "-c",
+            'out=$1; drop=$2; shift 2; printf "%s\\n" "$@" > "$out" || exit 1; '
+            + '[ -n "$drop" ] && rm -f "$drop"; exec hyprctl reload',
+            "sh", m.id === "second" ? session : saved, m.id === "second" ? "" : session].concat(lines)
         applyProc.running = true
-        // Save it for reloads and reboots (except "second": see the header).
-        const file = Quickshell.env("HOME") + "/.config/hypr/display-mode.lua"
-        if (m.id === "second")
-            saveProc.command = ["rm", "-f", file]
-        else
-            saveProc.command = ["sh", "-c", 'printf "%s\\n" "$@" > "' + file + '"', "sh",
-                                "-- Display mode chosen with SUPER + P (rice display switcher): " + m.label].concat(lines)
-        saveProc.running = true
         close()
     }
     Process { id: applyProc }
-    Process { id: saveProc }
 
     MouseArea { anchors.fill: parent; onClicked: win.close() }
 

@@ -17,10 +17,13 @@ if nf then
 end
 
 
+-- Any other screen: its largest mode. "preferred" trusts the EDID, and
+-- scalers/projectors (e.g. an Extron HDMI scaler) report 1280x720 there even
+-- though they take 1920x1080, which made them blurry.
 hl.monitor(
   {
     output = "",
-    mode = "preferred",
+    mode = "highres",
     position = "auto",
     scale = 1,
   }
@@ -28,9 +31,17 @@ hl.monitor(
 
 -- Display mode chosen with SUPER + P (rice display switcher, written by
 -- quickshell/rice/DisplaySwitcher.qml). Loaded last so it wins.
-local display_mode = os.getenv("HOME") .. "/.config/hypr/display-mode.lua"
-local f = io.open(display_mode, "r")
-if f then
-  f:close()
-  dofile(display_mode)
+-- Note: a later hl.monitor() for the same output only overrides the fields it
+-- sets (an earlier `mirror` from nwg-displays survives), so the switcher sets
+-- every field it cares about explicitly, mirror and disabled included.
+local function load_if_present(path)
+  local f = io.open(path, "r")
+  if f then
+    f:close()
+    dofile(path)
+  end
 end
+load_if_present(os.getenv("HOME") .. "/.config/hypr/display-mode.lua")
+-- "second screen only" lives in the runtime dir so it never outlasts a reboot
+-- (booting without the external screen must not leave every display off).
+load_if_present((os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/rice-display-mode.lua")
