@@ -1,0 +1,53 @@
+#!/bin/sh
+# GameMode's start/end hook (~/.config/gamemode.ini): rice-gamemode start|end
+#
+# While a game runs:
+#   - Hyprland window animations are off
+#   - the power profile is "performance" (put back to what it was after)
+#   - MSI Cooler Boost runs the fans at full speed (put back after), if its
+#     root helper is installed: sudo ~/.config/rice/system/install.sh
+#
+# Outside games the profile stays where you leave it (balanced is the
+# sensible default on this laptop: cooler and quieter, longer battery).
+
+state="${XDG_RUNTIME_DIR:-/tmp}/rice-gamemode"
+boost=/usr/local/libexec/rice-cooler-boost
+
+animations() {
+    hyprctl eval "hl.config({ animations = { enabled = $1 } })" >/dev/null 2>&1
+}
+
+case "${1:-}" in
+start)
+    animations false
+    # remember what to go back to (kept if a previous game didn't clean up)
+    if [ ! -e "$state.profile" ]; then
+        powerprofilesctl get > "$state.profile" 2>/dev/null || rm -f "$state.profile"
+    fi
+    powerprofilesctl set performance
+    if [ -x "$boost" ]; then
+        [ -e "$state.boost" ] || pkexec "$boost" status > "$state.boost" 2>/dev/null || rm -f "$state.boost"
+        pkexec "$boost" on
+    fi
+    ;;
+end)
+    animations true
+    if [ -s "$state.profile" ]; then
+        powerprofilesctl set "$(cat "$state.profile")"
+    fi
+    rm -f "$state.profile"
+    if [ -x "$boost" ]; then
+        if [ "$(cat "$state.boost" 2>/dev/null)" = on ]; then
+            pkexec "$boost" on
+        else
+            pkexec "$boost" off
+        fi
+    fi
+    rm -f "$state.boost"
+    ;;
+*)
+    echo "usage: rice-gamemode start|end" >&2
+    exit 2
+    ;;
+esac
+exit 0

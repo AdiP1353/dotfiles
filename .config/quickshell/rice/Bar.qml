@@ -157,7 +157,9 @@ PanelWindow {
         Row {
             spacing: Theme.s2
             Repeater {
+                // by number (Hyprland lists them in the order they were made: 1 2 3 5 4)
                 model: Hyprland.workspaces.values.filter(w => w.id > 0 && (!bar.monitor || w.monitor === bar.monitor))
+                    .sort((a, b) => a.id - b.id)
                 Item {
                     required property var modelData
                     readonly property bool current: modelData.active && modelData.monitor === bar.monitor
@@ -272,8 +274,7 @@ PanelWindow {
                 IconImage {
                     required property var modelData
                     implicitSize: 16
-                    // Vesktop shows as Discord everywhere (launcher, switcher, here)
-                    source: String(modelData.id).startsWith("vesktop") ? Quickshell.iconPath("discord", modelData.icon) : modelData.icon
+                    source: modelData.icon
                     MouseArea {
                         anchors.fill: parent
                         acceptedButtons: Qt.LeftButton | Qt.RightButton

@@ -17,4 +17,8 @@ hypridle udiskie cava kernel-modules-hook cachy-update paru
 xorg-xhost   # autostart lets root apps (Open Freeze Center) draw on screen
 # apps the rice themes (drop any you don't use)
 dolphin ark gnome-text-editor gnome-calculator mpv
-firefox obsidian zed vesktop-bin spotify-launcher
+firefox obsidian zed discord spotify-launcher
+# gaming: GameMode's tweaks while a game runs (~/.config/gamemode.ini),
+# MangoHud overlay and frame cap, CachyOS's Proton (pick it in Steam >
+# Settings > Compatibility)
+gamemode lib32-gamemode mangohud lib32-mangohud proton-cachyos-slr

@@ -39,6 +39,7 @@ PanelWindow {
     property bool pinned: false
     property var workspaces: []      // normal workspace names, sorted, plus "new"
     property string currentWs: ""
+    property int freshWs: 1          // "new": the lowest workspace number not in use
     property int row: 0
     property int wsIndex: 0
     property real menuX: 8
@@ -104,6 +105,9 @@ PanelWindow {
                 win.currentWs = w.workspace ? String(w.workspace.name) : ""
                 win.workspaces = wss.filter(s => s.id > 0).map(s => String(s.name))
                     .sort((a, b) => (parseInt(a) || 999) - (parseInt(b) || 999)).concat(["new"])
+                const used = new Set(wss.map(s => s.id))
+                win.freshWs = 1
+                while (used.has(win.freshWs)) win.freshWs++
                 win.wsIndex = Math.max(0, win.workspaces.findIndex(n => n !== win.currentWs))
                 win.row = 0
                 win.open = true
@@ -118,7 +122,7 @@ PanelWindow {
         const w = 'window = "address:' + addr + '"'
         switch (id) {
         case "move": {
-            const target = workspaces[wsIndex] === "new" ? "emptym" : workspaces[wsIndex]
+            const target = workspaces[wsIndex] === "new" ? String(freshWs) : workspaces[wsIndex]
             if (target === currentWs) return
             dispatch('hl.dsp.window.move({ workspace = "' + target + '", follow = false, ' + w + ' })'); break
         }

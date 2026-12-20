@@ -30,7 +30,6 @@ PanelWindow {
     function appName(it) {
         if (!it) return ""
         const n = String(it.title || it.tooltipTitle || it.id || "app").toLowerCase()
-        if (n.startsWith("vesktop")) return "discord"
         return n.replace(/_status_icon_\d+$/, "").replace(/_client$/, "")
     }
 

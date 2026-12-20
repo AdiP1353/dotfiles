@@ -7,8 +7,8 @@
 #   rice install          first-time setup on a new machine: links, the
 #                         automatic re-apply units, then `rice apply`
 #
-# Parts: colors gtk desktop firefox web obsidian spotify discord editor terminal
-#        launcher greeter qt video cursor
+# Parts: colors gtk desktop firefox web obsidian spotify editor terminal
+#        greeter qt video cursor
 #
 # Runs by itself: at login and every 6 hours (rice-apply.timer), right after
 # a Spotify update (rice-spotify.path), and after pacman updates the themed
@@ -44,7 +44,6 @@ part_colors() {
     else
         for f in "$HOME/.local/state/rice/colors.json" "$RICE/firefox/rice-colors.css" \
                                   "$HOME/.config/spicetify/Themes/Rice/color.ini" \
-                 "$HOME/.config/vesktop/themes/noctalia.theme.css" \
                  "$HOME/.local/state/rice/viz.json"; do
             [ -s "$f" ] && ok "${f/#$HOME/\~}" || warn "${f/#$HOME/\~} missing (rice apply colors)"
         done
@@ -169,21 +168,6 @@ spotify_watcher() {
     else warn "the Spotify update watcher gave up after failed patches (rice apply spotify)"; fi
 }
 
-# ---------------------------------------------------------------- Discord (Vesktop)
-part_discord() {
-    say "discord (vesktop)"
-    command -v vesktop >/dev/null || { say "  skip    vesktop is not installed"; return; }
-    local s="$HOME/.config/vesktop/settings/settings.json"
-    [ -s "$HOME/.config/vesktop/themes/rice.theme.css" ] && ok "rice.theme.css" || warn "vesktop/themes/rice.theme.css missing"
-    [ "$MODE" != apply ] || { mkdir -p "${s%/*}"; [ -f "$s" ] || echo '{}' > "$s"; }
-    if jq -e '(.enabledThemes // []) | (index("noctalia.theme.css") != null and index("rice.theme.css") != null)' "$s" >/dev/null 2>&1; then
-        ok "themes enabled"
-    elif [ "$MODE" = apply ]; then
-        jq '.enabledThemes = (((.enabledThemes // []) - ["noctalia.theme.css", "rice.theme.css"]) + ["noctalia.theme.css", "rice.theme.css"])' "$s" > "$s.tmp" \
-            && mv "$s.tmp" "$s" && fixed "themes enabled (restart Vesktop)"
-    else warn "Vesktop themes are not enabled"; fi
-}
-
 # ---------------------------------------------------------------- editors
 part_editor() {
     say "editors (fixed code colours, never the wallpaper)"
@@ -194,19 +178,6 @@ part_editor() {
     if [ -f "$z" ]; then
         grep -q '"dark": "One Dark"' "$z" && grep -q '"ui_font_family": "JetBrainsMono Nerd Font"' "$z" \
             && ok "zed: One Dark, JetBrains Mono" || warn "zed settings lost its fixed theme or font (THEME.md §5)"
-    fi
-}
-
-# ---------------------------------------------------------------- launcher entries
-part_launcher() {
-    say "launcher"
-    local d="$HOME/.local/share/applications/vesktop.desktop"
-    if command -v vesktop >/dev/null; then
-        grep -q '^Name=Discord$' "$d" 2>/dev/null && ok "Vesktop shows as Discord" || {
-            if [ "$MODE" = apply ] && [ -f /usr/share/applications/vesktop.desktop ]; then
-                sed -e 's/^Name=Vesktop$/Name=Discord/' -e 's/^Icon=vesktop$/Icon=discord/' /usr/share/applications/vesktop.desktop > "$d" && fixed "Vesktop shows as Discord"
-            else warn "Vesktop is not renamed to Discord"; fi; }
-        [ -f "$HOME/.local/share/icons/hicolor/256x256/apps/discord.png" ] && ok "Discord icon" || say "  note    no Discord icon (Discord's logo isn't shipped: put one at ~/.local/share/icons/hicolor/256x256/apps/discord.png)"
     fi
 }
 
@@ -358,7 +329,7 @@ part_links() {
     [ "$n" -gt 0 ] && ok "$n files linked"
 }
 
-ALL_PARTS=(links colors gtk qt cursor desktop firefox web obsidian spotify discord editor terminal video session launcher greeter)
+ALL_PARTS=(links colors gtk qt cursor desktop firefox web obsidian spotify editor terminal video session greeter)
 run_parts() {
     local parts=("$@"); [ ${#parts[@]} -gt 0 ] || parts=("${ALL_PARTS[@]}")
     # Spotify first: noctalia's template hook also runs Spicetify, and two

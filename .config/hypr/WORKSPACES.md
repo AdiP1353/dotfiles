@@ -5,61 +5,121 @@ exist. Any other workspace is created when you go to it or move a window to it,
 and disappears once it is empty.
 
 `Super` is the Windows key. Number shortcuts cover workspaces 1 to 9.
+`Super` + `H` shows every shortcut in a searchable window.
 
-`Super` + number (without `Ctrl`) opens apps, not workspaces:
-`1` Firefox, `2` Spotify, `3` Claude, `4` Obsidian, `5` Zed.
+## The number keys
 
-## Go to a workspace
+One rule for every number key:
 
 | Shortcut | What it does |
 |---|---|
-| `Super` + `Ctrl` + `1`–`9` | Go to workspace 1–9 (creates it if needed) |
+| `Super` + `1`–`9` | Go to that workspace |
+| `Super` + `Shift` + `1`–`9` | Move the window to that workspace and go with it |
+| `Super` + `Ctrl` + `1`–`9` | Move the window to that workspace and stay where you are |
+
+### Workspaces with their own app
+
+Workspaces 1 to 6 each have an app. Opening an app any other way (launcher,
+terminal, a link) puts it on the workspace you are on.
+
+| Workspace | App |
+|---|---|
+| 1 | Firefox |
+| 2 | Spotify |
+| 3 | Claude |
+| 4 | Obsidian |
+| 5 | Zed |
+| 6 | Discord |
+
+`Super` + number always takes you to that workspace. It also does one of these:
+
+- If the app is not running, it starts the app there.
+- If the app is hidden in the background or the scratchpad, it brings the app
+  back onto that workspace.
+- If you moved the app to another workspace, it leaves the app there. Use
+  `Alt` + `Tab` or the overview to get to the app.
+
+To change the app for a workspace, edit `workspaceApps` at the top of
+`config/binds.lua`.
+
+## Moving a window while you drag it
+
+`Super` + `Shift` + `1`–`9` also works while you are holding or dragging a
+window (by its title bar, with `Super` + left drag, or anywhere on it). The
+window moves to that workspace and you go with it. During a `Super` + left
+drag, `Super` is already held, so press `Shift` + the number.
+
+## The overview
+
+The overview shows all your workspaces side by side, with each window where
+it is. An empty **new** workspace (`+`) is at the end.
+
+Open the overview with `Super` + `Tab`, or swipe up with four fingers on the
+touchpad.
+
+| In the overview | What it does |
+|---|---|
+| Drag a window onto a workspace | Move the window there. The overview stays open, so you can move more windows |
+| Drag a window onto `+` | Move the window to a new workspace |
+| Click a window | Go to that window |
+| Click a workspace | Go to that workspace |
+| Middle-click a window | Close that window |
+| Arrow keys, then `Enter` | Choose a workspace and go to it |
+| `1`–`9` | Go to that workspace |
+| `Esc`, `Super` + `Tab`, or click the background | Close the overview |
+
+A **new** workspace gets the lowest number that is not in use. For example,
+if workspaces 1 to 5 exist, the new one is 6. This is the same for `+` in the
+overview, "new" in the window menu, and the `Super` + `Ctrl` + `↓` shortcuts.
+
+The overview shows the workspaces on the screen you are using. The pictures
+of the windows are taken when the overview opens. They update after you move
+or close a window.
+
+## Other ways to go to a workspace
+
+| Shortcut | What it does |
+|---|---|
 | `Super` + `Ctrl` + `→` | Next workspace |
 | `Super` + `Ctrl` + `←` | Previous workspace |
 | `Super` + `Ctrl` + `↑` | Back to the workspace you were just on (press again to return) |
-| `Super` + `Ctrl` + `↓` | Open a new, empty workspace |
-| `Super` + mouse wheel | Scroll through workspaces |
+| `Super` + `Ctrl` + `↓` | Open a new workspace |
+| `Super` + mouse wheel | Scroll down for the next workspace, up for the previous one |
+| Four-finger swipe left or right | Previous or next workspace |
+| Click a number in the top bar | Go to that workspace |
 
-## Move a window to another workspace
+## Other ways to move a window
 
 These act on the window you are using (the focused window).
 
 | Shortcut | What it does |
 |---|---|
-| `Super` + `Shift` + `1`–`9` | Move the window to workspace 1–9 and go with it |
-| `Super` + `Shift` + `Alt` + `1`–`9` | Move the window to workspace 1–9 and stay where you are |
 | `Super` + `Ctrl` + `Shift` + `→` | Move the window to the next workspace and go with it |
 | `Super` + `Ctrl` + `Shift` + `←` | Move the window to the previous workspace and go with it |
-| `Super` + `Ctrl` + `Shift` + `↓` | Move the window to a new, empty workspace and go with it |
-| `Super` + `Ctrl` + `Shift` + mouse wheel | Move the window through workspaces |
-| Drag a window onto a workspace circle in the top bar | Move the window to that workspace and stay where you are |
+| `Super` + `Ctrl` + `Shift` + `↓` | Move the window to a new workspace and go with it |
+| `Super` + `Shift` + mouse wheel | Move the window to the next workspace (scroll down) or the previous one (scroll up), and go with it |
+| `Super` + `M` | Open the window menu. On its "move to" line, choose a workspace with `←` and `→`, then press `Enter`. The window moves and you stay where you are |
+| `Alt` + right-click a window | Open the window menu for that window, at the cursor |
 
-### Dragging a window onto the workspace circles
+## Setups: open a set of apps on their workspaces
 
-The circles in the middle of the top bar are your workspaces, in order (1, 2, 3, …).
-The wide pill is the workspace you are on.
+A setup opens several apps, each on its own workspace, in one step. Press
+`Super` + `Space`, type `/` and the name of the setup (for example `/study`),
+then press `Enter`.
 
-The top bar is hidden until you move the cursor to the top edge of the screen.
-While it is hidden, windows use the full height of the screen.
+- An app that is not open starts on its workspace.
+- An app that is already open moves to its workspace. A second copy of it does
+  not open.
+- When all the apps are in place, you go to the setup's `go` workspace.
 
-1. Start dragging a window: `Super` + left mouse drag on any window, or drag
-   Dolphin by an empty part of its toolbar.
-2. The top bar slides down on its own when you start dragging. Move the cursor
-   onto a circle in it. The circle under the cursor changes colour to show
-   where the window will go.
-3. Let go. The window moves to that workspace and you stay where you are.
+The setups are in `~/.config/rice/setups.conf`. To edit them, type `/edit` in
+the launcher. Changes apply as soon as you save the file.
 
-If you let go anywhere else in the bar, the window stays on its current
-workspace.
+To see what a setup will do without running it:
 
-How it works: `config/dragtoworkspace.lua` notices when a window starts being
-dragged. It then runs `scripts/map-workspace-circles.py`, which finds the
-circles on screen. Noctalia doesn't report where it draws them, so the script
-finds them by colour and checks that they match your workspaces. While you
-drag, the circle under the cursor is highlighted using Noctalia's workspace
-alert. When you let go, the window moves. If a drop does nothing, read
-`/tmp/hypr-drag-to-workspace.log`. To turn the feature off, delete the line
-`require("config.dragtoworkspace")` from `hyprland.lua` and run `hyprctl reload`.
+```bash
+qs -c rice ipc call setups check study
+```
 
 ## Hidden workspaces
 
@@ -78,7 +138,7 @@ whatever you are doing and closes again with the same shortcut. There are two:
 | `Super` + `B` | Open or close the background workspace |
 
 Hidden workspaces have no "delete" step. One that is empty disappears on its
-own.
+own. The overview does not show hidden workspaces.
 
 ### Apps that keep running when closed
 
@@ -105,18 +165,41 @@ the app is focused and read the `class:` line.
 
 ## Where this lives
 
-- Shortcuts: `~/.config/hypr/config/binds.lua`
-- Drag-to-workspace: `~/.config/hypr/config/dragtoworkspace.lua` and `~/.config/hypr/scripts/map-workspace-circles.py`
+- Shortcuts and the app for each workspace: `~/.config/hypr/config/binds.lua`
+- Four-finger swipes: `~/.config/hypr/config/inputs.lua`
 - Workspaces 1–3 that always exist: `~/.config/hypr/config/workspaces.lua`
-- Apply changes after editing: `hyprctl reload`
-- Check for mistakes after editing: `hyprctl configerrors` (no output means no errors)
-- Backup from before these changes: `config/binds.lua.bak-2026-11-13`
+- Overview: `~/.config/quickshell/rice/Overview.qml`
+- Setups: `~/.config/rice/setups.conf` (the list) and
+  `~/.config/quickshell/rice/Setups.qml` (how they run)
+- Apply changes to the Hyprland files: `hyprctl reload`. The rice shell
+  (overview, setups, help window) reloads on its own when you save its files.
+- Check the Hyprland files for mistakes: `hyprctl configerrors` (no output means no errors)
 
-## Old shortcuts that were replaced (13 Nov 2026)
+## Old shortcuts that were replaced
+
+### 23 Nov 2026
+
+| Old shortcut | Now |
+|---|---|
+| `Super` + `1`–`5` (open an app wherever it was) | `Super` + `1`–`9` goes to the workspace and starts its app if needed |
+| `Super` + `Ctrl` + `1`–`9` (go to a workspace) | `Super` + `1`–`9` |
+| `Super` + `Shift` + `Alt` + `1`–`9` (move the window, stay) | `Super` + `Ctrl` + `1`–`9` |
+| `Super` + mouse wheel down went to the previous workspace | It now goes to the next one, the same as every other wheel shortcut |
+| `Super` + `Ctrl` + mouse wheel (a copy of `Super` + mouse wheel) | Removed. Use `Super` + mouse wheel |
+| `Super` + `Ctrl` + `Shift` + mouse wheel (move the window) | `Super` + `Shift` + mouse wheel |
+| The top bar listed workspaces in the order they were made (1 2 3 5 4) | It lists them by number |
+| `Super` + `Shift` + mouse wheel (move the window to another monitor) | Removed. There is only one screen. It now moves the window between workspaces |
+| Drag a window onto a circle in the top bar | Removed: it looked for Noctalia's circles, and the rice bar replaced that bar. Use the overview (`Super` + `Tab`), or `Super` + `Shift` + number while you drag the window |
+| New workspace (`+`, "new", `Super` + `Ctrl` + `↓`) could be workspace 1, 2 or 3 when one of them was empty | A new workspace is the lowest number not in use |
+
+### 13 Nov 2026
 
 | Old shortcut | Now |
 |---|---|
 | `Super` + `Ctrl` + `Shift` + `S` (send to scratchpad) | `Super` + `Shift` + `S` |
 | `Super` + `Shift` + `Ctrl` + `1`–`3` (move window) | `Super` + `Shift` + `1`–`9` |
-| `Super` + `Alt` + `1`–`3` (go to workspace) | `Super` + `Ctrl` + `1`–`9` |
+| `Super` + `Alt` + `1`–`3` (go to workspace) | `Super` + `1`–`9` |
 | `Super` + `1`–`3` and `Super` + `Shift` + `1`–`3` (focus or move to monitor) | Removed. No monitors were set up for them, so they did nothing |
+
+The `binds.lua.bak-2026-11-13` backup in `~/.config/hypr/config/` holds the
+shortcuts from before 13 Nov.

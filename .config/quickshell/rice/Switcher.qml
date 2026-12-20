@@ -37,11 +37,11 @@ PanelWindow {
     function ipcOf(w) { return (w && w.lastIpcObject) || ({}) }
     function cls(w) {
         const c = (ipcOf(w).class || "window").toLowerCase()
-        return ({ vesktop: "discord" })[c] || c.split(".").pop()
+        return c.split(".").pop()
     }
     function icon(w) {
         const c = (ipcOf(w).class || "").toLowerCase()
-        return Quickshell.iconPath(({ vesktop: "discord" })[c] || c, "application-x-executable")
+        return Quickshell.iconPath(c, "application-x-executable")
     }
     function wsName(w) { const ws = ipcOf(w).workspace; return ws ? String(ws.name).replace(/^special:/, "") : "" }
 

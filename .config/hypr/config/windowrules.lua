@@ -12,15 +12,12 @@ hl.window_rule({
     pin               = true,
 })
 
--- Gaming
+-- Gaming (games open on the workspace you are on)
 local gamingApps = "^(steam_app.*|gamescope)$"
-local gamingWorkspace = "name:gaming"
 
-hl.window_rule({ match = { content = "game" }, workspace = gamingWorkspace })
-hl.window_rule({ match = { xdg_tag = "^(.*game.*)$" }, workspace = gamingWorkspace, fullscreen_state = 2, content = "game", sync_fullscreen = true })
-hl.window_rule({ match = { class = gamingApps }, workspace = gamingWorkspace })
+hl.window_rule({ match = { xdg_tag = "^(.*game.*)$" }, fullscreen_state = 2, content = "game", sync_fullscreen = true })
 hl.window_rule({ match = { class = "^(steam)$", title = "^(Friends List)$" }, float = true })
-hl.window_rule({ match = { class = "^(steam)$", title = "^(Launching\\.{3})$" }, float = true, center = true, workspace = gamingWorkspace })
+hl.window_rule({ match = { class = "^(steam)$", title = "^(Launching\\.{3})$" }, float = true, center = true })
 hl.window_rule({
     match = {
         class         = gamingApps,
@@ -42,13 +39,12 @@ hl.window_rule({
     float            = true,
     fullscreen       = false,
     fullscreen_state = 0,
-    workspace        = gamingWorkspace,
 })
 
 -- Apps
 hl.window_rule({ match = { class = "^(.*\\.exe)$", float = true }, monitor = PRIMARY_MONITOR, center = true, fullscreen_state = 0 })
 hl.window_rule({ match = { class = "^(.*[Ll]auncher.*)$" }, float = true, monitor = PRIMARY_MONITOR })
-hl.window_rule({ match = { class = "^(vesktop|discord)$" }, monitor = PRIMARY_MONITOR })
+hl.window_rule({ match = { class = "^(discord)$" }, monitor = PRIMARY_MONITOR })
 hl.window_rule({ match = { class = "^(.*[Cc]alc.*)$" }, float = true, size = { "max(monitor_w, monitor_h)*0.17", "min(monitor_w, monitor_h)*0.43" } })
 hl.window_rule({ match = { class = "^(org\\.kde\\.keditfiletype)$" }, float = true })
 hl.window_rule({ match = { class = "^(org\\.kde\\.ark)$" }, size = { "max(monitor_w, monitor_h)*0.40", "min(monitor_w, monitor_h)*0.40" } })
@@ -124,15 +120,8 @@ hl.layer_rule({
   blur_popups = true,
 })
 
--- Apps open in their own places (one app per workspace, matching SUPER + 1-5).
--- Opening one takes you there; SUPER + number still focuses it wherever it is.
-local pip = "negative:^([Pp]icture[-\\s]?[Ii]n[-\\s]?[Pp]icture)(.*)$"
-hl.window_rule({ match = { class = "^(firefox)$", title = pip },        workspace = "1" })
-hl.window_rule({ match = { class = "^(Spotify|spotify)$" },             workspace = "2" })
-hl.window_rule({ match = { class = "^(com\\.anthropic\\.Claude)$" },    workspace = "3" })
-hl.window_rule({ match = { class = "^(md\\.obsidian\\.Obsidian|obsidian)$" }, workspace = "4" })
-hl.window_rule({ match = { class = "^(dev\\.zed\\.Zed)$" },             workspace = "5" })
-hl.window_rule({ match = { class = "^(vesktop|whatsapp)$" },            workspace = "6" })
+-- Apps open on the workspace you are on. (SUPER + number still starts a
+-- workspace's app on that workspace: workspaceApps in binds.lua.)
 
 -- Drop-down terminal (Copilot key, binds.lua): Kitty in its own hidden
 -- workspace, floating over the whole screen under the bar.

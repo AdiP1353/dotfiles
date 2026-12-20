@@ -11,7 +11,7 @@
 # there is kept as <name>.bak-rice), then `rice install`: the automatic
 # re-apply units and a full theme check. Afterwards, once, with sudo:
 #   sudo ~/.config/rice-greeter/install.sh     login and lock screen
-#   sudo ~/.config/rice/system/install.sh      pacman hook, Firefox new tab, greeter sync
+#   sudo ~/.config/rice/system/install.sh      pacman hook, Firefox new tab, greeter sync, I/O schedulers, Cooler Boost
 # then log in to Hyprland and pick a wallpaper (SUPER + W): every colour
 # comes from it.
 set -euo pipefail
