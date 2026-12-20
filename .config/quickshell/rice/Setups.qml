@@ -57,17 +57,61 @@ Singleton {
         Hyprland.dispatch('hl.dsp.exec_cmd("' + luaStr(cmd) + '", { workspace = "' + luaStr(ws) + ' silent" })')
     }
 
+    // Which windows are open comes straight from `hyprctl clients -j`.
+    // (Quickshell's own window list fills in a moment after it is refreshed,
+    // so reading it straight away missed windows opened since the last
+    // refresh: those apps were started again instead of moved.)
+    property string pending: ""
+    Process {
+        id: clients
+        command: ["hyprctl", "clients", "-j"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let cs = []
+                try { cs = JSON.parse(text) } catch (e) {}
+                const name = setups.pending
+                setups.pending = ""
+                setups.apply(name, cs.filter(c => c.mapped !== false))
+            }
+        }
+    }
+
     function run(name) {
+        if (!list.find(x => x.name === name)) return false
+        pending = name
+        clients.running = true
+        return true
+    }
+
+    // A dry run for `qs -c rice ipc call setups check <name>`: which app each
+    // line opens, and whether it is open now (moved) or not (started).
+    function check(name, cs) {
+        const s = list.find(x => x.name === name)
+        if (!s) return "no setup " + name
+        return s.apps.map(a => {
+            if (a.app.startsWith("$")) return a.ws + ": " + a.app
+            const e = entryFor(a.app)
+            if (!e) return a.ws + ": NOT FOUND (" + a.app + ")"
+            const c = RiceApps.clientFor(RiceApps.hintsFor(e), cs)
+            return a.ws + ": " + e.id + (c ? " (open on " + c.workspace.name + ": will move)" : " (will start)")
+        }).join(" | ")
+    }
+
+    function apply(name, cs) {
         const s = list.find(x => x.name === name)
         if (!s) return false
+        // windows a line has already moved, so two lines for the same app
+        // (two firefox windows) take two different windows
+        const used = new Set()
         for (const a of s.apps) {
             if (a.app.startsWith("$")) { execOn(a.ws, a.app.slice(1).trim()); continue }
             const e = entryFor(a.app)
             if (!e) { Quickshell.execDetached(["noctalia", "msg", "notification-show", "setup /" + s.name, "no app called " + a.app]); continue }
-            const w = RiceApps.windowFor(RiceApps.hintsFor(e))
-            if (w) {
-                const addr = String(w.address).startsWith("0x") ? w.address : "0x" + w.address
-                Hyprland.dispatch('hl.dsp.window.move({ workspace = "' + luaStr(a.ws) + '", follow = false, window = "address:' + addr + '" })')
+            const c = RiceApps.clientFor(RiceApps.hintsFor(e), cs.filter(c => !used.has(c.address)))
+            if (c) {
+                used.add(c.address)
+                if (String(c.workspace.name) !== a.ws)
+                    Hyprland.dispatch('hl.dsp.window.move({ workspace = "' + luaStr(a.ws) + '", follow = false, window = "address:' + c.address + '" })')
             } else {
                 // the entry's own command, without its %u / %f placeholders
                 const cmd = (e.command || []).filter(c => !/^%[a-zA-Z]$/.test(c)).map(sh).join(" ")

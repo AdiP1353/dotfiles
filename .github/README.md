@@ -32,7 +32,8 @@ Let me know if you have any questions or suggestions for this rice. Enjoy!
 - **Shell** : [noctalia](https://github.com/noctalia-dev/noctalia-shell) for notifications, control centre and colours
 - **Terminal** : [kitty](https://sw.kovidgoyal.net/kitty/) with [fish](https://fishshell.com/)
 - **Font** : [JetBrains Mono Nerd Font](https://www.nerdfonts.com/)
-- **Apps** : Firefox, Obsidian, Zed, Discord ([Vesktop](https://github.com/Vencord/Vesktop)), Spotify ([Spicetify](https://spicetify.app/)) and all the GTK / Qt apps use the same theme
+- **Apps** : Firefox, Obsidian, Zed, Spotify ([Spicetify](https://spicetify.app/)) and all the GTK / Qt apps use the same theme
+- **Gaming** : games open fullscreen, and if another window takes focus they go back to fullscreen when you return to them ([hypr/config/games.lua](../.config/hypr/config/games.lua)). Launch Steam games with `mangohud gamemoderun %command%`. While one runs, [GameMode](https://github.com/FeralInteractive/gamemode) switches to the performance power profile, turns on MSI Cooler Boost and turns off animations. [MangoHud](https://github.com/flightlessmango/MangoHud) has an overlay (`Right Shift + F12`) and a frame cap (`Left Shift + F1`), and Proton comes from `proton-cachyos`
 
 ## Install
 
@@ -47,7 +48,7 @@ git clone https://github.com/AdiP1353/dotfiles ~/dotfiles
 
 `~/dotfiles` is the usual place, but any folder works. Run `~/dotfiles/install` without `--packages` to only set things up, or with `--links-only` to only link the files. It's safe to run again.
 
-Then once, with sudo, for the login and lock screen, and to re-apply the theme after pacman updates:
+Then once, with sudo, for the login and lock screen, to re-apply the theme after pacman updates, and to set the disk I/O schedulers:
 
 ```sh
 sudo ~/.config/rice-greeter/install.sh

@@ -9,6 +9,10 @@ hl.config({
         border_size = 2,
         extend_border_grab_area = 10,
         resize_on_border = true,
+        -- No tearing: the built-in screen hangs off the Intel iGPU, whose
+        -- driver rejects async page flips of the frames the NVIDIA GPU
+        -- renders, so games with tearing allowed showed only a black screen.
+        allow_tearing = false,
         col = {
             active_border = {
                 colors = { CACHYLGREEN, CACHYDGREEN },

@@ -8,10 +8,10 @@ require("config.variables")
 require("config.environment")
 require("config.inputs")
 require("config.binds")
-require("config.dragtoworkspace")
 require("config.misc")
 require("config.monitors")
 require("config.windowrules")
+require("config.games")
 require("config.workspaces")
 
 -- Window border colors from the wallpaper (rendered by noctalia, see THEME.md).

@@ -30,13 +30,6 @@ output_path = "$XDG_CONFIG_HOME/rice/firefox/rice-colors.css"
 post_hook   = "sh $XDG_CONFIG_HOME/rice/firefox/sync-wallpaper.sh"
 
 
-# Discord (Vesktop): noctalia's Midnight theme in the wallpaper's colours, only
-# for Vesktop (the community "discord" template would write to every client).
-# rice.theme.css (static, in the same folder) squares it off.
-[theme.templates.user.rice_discord]
-input_path  = "$XDG_STATE_HOME/noctalia/community-templates/discord/discord-midnight.css"
-output_path = "$XDG_CONFIG_HOME/vesktop/themes/noctalia.theme.css"
-
 # Spotify (Spicetify): the Rice theme's colours. No hook here on purpose: the
 # community spicetify-noctalia template runs Spicetify, and two Spicetify runs
 # at once corrupt Spotify's patched files.

@@ -21,30 +21,62 @@ local hiddenWorkspace = "special:background"
 NUM_WORKSPACE_KEYS = 9
 
 -- The most recently focused window whose class matches (case-insensitive).
+-- "obsidian" also matches "md.obsidian.Obsidian" (the last part of the class).
 local function findWindow(class)
     class = class:lower()
+    local function matches(c)
+        c = (c or ""):lower()
+        return c == class or c:match("[^.]*$") == class
+    end
     local best
     for _, w in ipairs(hl.get_windows()) do
-        if (w.class or ""):lower() == class or (w.initial_class or ""):lower() == class then
+        if matches(w.class) or matches(w.initial_class) then
             if not best or w.focus_history_id < best.focus_history_id then best = w end
         end
     end
     return best
 end
 
--- Focus the app if it is open (fetching it back if it is hidden), else start it.
-local function focusOrLaunch(class, command)
+-- The app that belongs to each workspace. SUPER + number starts it there;
+-- opened any other way (launcher, terminal), it opens where you are.
+local workspaceApps = {
+    [1] = { class = "firefox",              command = BROWSER },
+    [2] = { class = "spotify",              command = "spotify-launcher" },
+    [3] = { class = "com.anthropic.Claude", command = "claude-desktop" },
+    [4] = { class = "obsidian",             command = "obsidian" },
+    [5] = { class = "dev.zed.Zed",          command = "zeditor" },
+    [6] = { class = "discord",              command = "discord" },
+}
+
+-- A new workspace: the lowest number not in use. (Hyprland's "emptym" can
+-- pick 1, 2 or 3, which always exist even when empty.)
+local function freshWorkspace()
+    local used = {}
+    for _, w in ipairs(hl.get_workspaces()) do
+        if w.id then used[w.id] = true end
+    end
+    local n = 1
+    while used[n] do n = n + 1 end
+    return tostring(n)
+end
+
+-- SUPER + number: go to that workspace. If the workspace has an app (above)
+-- that isn't running, start it there; if the app is hidden (background or
+-- scratchpad), bring it back onto that workspace. An app you have moved to
+-- another workspace stays where you put it.
+local function goToWorkspace(i)
     return function()
-        local w = findWindow(class)
+        hl.dispatch(hl.dsp.focus({ workspace = i }))
+        local app = workspaceApps[i]
+        if not app then return end
+        local w = findWindow(app.class)
         if not w then
-            hl.exec_cmd(launchPrefix .. command)
-            return
+            hl.exec_cmd(launchPrefix .. app.command)
+        elseif w.workspace and w.workspace.special then
+            local target = "address:" .. w.address
+            hl.dispatch(hl.dsp.window.move({ workspace = tostring(i), window = target }))
+            hl.dispatch(hl.dsp.focus({ window = target }))
         end
-        local target = "address:" .. w.address
-        if w.workspace and w.workspace.special then
-            hl.dispatch(hl.dsp.window.move({ workspace = hl.get_active_workspace().name, window = target }))
-        end
-        hl.dispatch(hl.dsp.focus({ window = target }))
     end
 end
 
@@ -111,26 +143,11 @@ hl.bind("SUPER + SHIFT + code:201", toggleDropdown)
 -- ALT + Tab: noctalia's window switcher (was on SUPER + Tab)
 hl.bind("ALT + Tab",           hl.dsp.exec_cmd(noctCall .. "window-switcher"))
 
--- Move active window around workspaces & monitors
-hl.bind(mainMod .. " + SHIFT + Up",                   hl.dsp.window.move({ direction = "u" }))
-hl.bind(mainMod .. " + SHIFT + Right",                hl.dsp.window.move({ direction = "r" }))
-hl.bind(mainMod .. " + SHIFT + Left",                 hl.dsp.window.move({ direction = "l" }))
-hl.bind(mainMod .. " + SHIFT + Down",                 hl.dsp.window.move({ direction = "d" }))
-hl.bind(mainMod .. " + SHIFT + mouse_up",             hl.dsp.window.move({ monitor   = "-1" }))
-hl.bind(mainMod .. " + SHIFT + mouse_down",           hl.dsp.window.move({ monitor   = "+1" }))
-
--- Move active window between workspaces (cheat sheet: ~/.config/hypr/WORKSPACES.md)
-hl.bind(mainMod .. " + CONTROL + SHIFT + Right",      hl.dsp.window.move({ workspace = "m+1" }))
-hl.bind(mainMod .. " + CONTROL + SHIFT + Left",       hl.dsp.window.move({ workspace = "m-1" }))
-hl.bind(mainMod .. " + CONTROL + SHIFT + Down",       hl.dsp.window.move({ workspace = "emptym" }))
-hl.bind(mainMod .. " + CONTROL + SHIFT + mouse_up",   hl.dsp.window.move({ workspace = "m-1" }))
-hl.bind(mainMod .. " + CONTROL + SHIFT + mouse_down", hl.dsp.window.move({ workspace = "m+1" }))
-for i = 1, NUM_WORKSPACE_KEYS do
-    -- SUPER + SHIFT + number: move the window there and go with it
-    hl.bind(mainMod .. " + SHIFT + " .. digitCode(i),       hl.dsp.window.move({ workspace = tostring(i) }))
-    -- SUPER + SHIFT + ALT + number: move the window there, stay where you are
-    hl.bind(mainMod .. " + SHIFT + ALT + " .. digitCode(i), hl.dsp.window.move({ workspace = tostring(i), follow = false }))
-end
+-- Move the active window within its workspace
+hl.bind(mainMod .. " + SHIFT + Up",    hl.dsp.window.move({ direction = "u" }))
+hl.bind(mainMod .. " + SHIFT + Right", hl.dsp.window.move({ direction = "r" }))
+hl.bind(mainMod .. " + SHIFT + Left",  hl.dsp.window.move({ direction = "l" }))
+hl.bind(mainMod .. " + SHIFT + Down",  hl.dsp.window.move({ direction = "d" }))
 
 -- Move & Resize with mouse
 hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag())
@@ -166,11 +183,8 @@ hl.bind(mainMod .. " + E",          hl.dsp.exec_cmd(launchPrefix .. FILE_MANAGER
 hl.bind(mainMod .. " + N",          hl.dsp.exec_cmd(launchPrefix .. EDITOR))
 hl.bind(mainMod .. " + C",          hl.dsp.exec_cmd(launchPrefix .. CALCULATOR))
 hl.bind("XF86Calculator",           hl.dsp.exec_cmd(launchPrefix .. CALCULATOR))
-hl.bind(mainMod .. " + 1",          hl.dsp.exec_cmd(launchPrefix .. BROWSER))
-hl.bind(mainMod .. " + 2",          focusOrLaunch("Spotify", "spotify-launcher"))
-hl.bind(mainMod .. " + 3",          focusOrLaunch("com.anthropic.Claude", "claude-desktop"))
-hl.bind(mainMod .. " + 4",          focusOrLaunch("obsidian", "obsidian"))
-hl.bind(mainMod .. " + 5",          focusOrLaunch("dev.zed.Zed", "zeditor"))
+-- (SUPER + 1-6 start firefox, spotify, claude, obsidian, zed, discord on their
+-- workspaces if not running: see workspaceApps at the top and WORKSPACES & MONITORS below)
 hl.bind("CONTROL + SHIFT + Escape", hl.dsp.exec_cmd(launchPrefix .. TERMINAL .. " -e btop"))
 hl.bind(mainMod .. " + Z",          hl.dsp.exec_cmd(noctCall .. "settings-toggle"))
 hl.bind(mainMod .. " + X",          hl.dsp.exec_cmd(noctCall .. "panel-toggle control-center"))
@@ -230,24 +244,35 @@ hl.bind(mainMod .. " + SHIFT + A", hl.dsp.exec_cmd("qs -c rice ipc call status t
 -------------------------------
 
 -- Cheat sheet for everything below: ~/.config/hypr/WORKSPACES.md
--- (SUPER + number is used for app shortcuts, so workspaces use SUPER + CONTROL.)
 
--- Go to workspace number
+-- Numbers: SUPER = go there, + SHIFT = take the window with you,
+-- + CONTROL = send the window and stay where you are
 for i = 1, NUM_WORKSPACE_KEYS do
-    hl.bind(mainMod .. " + CONTROL + " .. digitCode(i), hl.dsp.focus({ workspace = i }))
+    hl.bind(mainMod .. " + " .. digitCode(i),             goToWorkspace(i))
+    hl.bind(mainMod .. " + SHIFT + " .. digitCode(i),     hl.dsp.window.move({ workspace = tostring(i) }))
+    hl.bind(mainMod .. " + CONTROL + " .. digitCode(i),   hl.dsp.window.move({ workspace = tostring(i), follow = false }))
 end
 
 -- Previous / next workspace, back to the last one, and a new empty one
 hl.bind(mainMod .. " + CONTROL + Right",       hl.dsp.focus({ workspace = "m+1" }))
 hl.bind(mainMod .. " + CONTROL + Left",        hl.dsp.focus({ workspace = "m-1" }))
 hl.bind(mainMod .. " + CONTROL + Up",          hl.dsp.focus({ workspace = "previous" }))
-hl.bind(mainMod .. " + CONTROL + Down",        hl.dsp.focus({ workspace = "emptym" }))
+hl.bind(mainMod .. " + CONTROL + Down",        function() hl.dispatch(hl.dsp.focus({ workspace = freshWorkspace() })) end)
+-- The same with the window: take it to the previous / next / a new workspace
+hl.bind(mainMod .. " + CONTROL + SHIFT + Right", hl.dsp.window.move({ workspace = "m+1" }))
+hl.bind(mainMod .. " + CONTROL + SHIFT + Left",  hl.dsp.window.move({ workspace = "m-1" }))
+hl.bind(mainMod .. " + CONTROL + SHIFT + Down",  function() hl.dispatch(hl.dsp.window.move({ workspace = freshWorkspace() })) end)
 
--- Scroll through existing workspaces & monitors
-hl.bind(mainMod .. " + mouse_down",           hl.dsp.focus({ workspace = "m-1" }))
-hl.bind(mainMod .. " + mouse_up",             hl.dsp.focus({ workspace = "m+1" }))
-hl.bind(mainMod .. " + CONTROL + mouse_up",   hl.dsp.focus({ workspace = "m-1" }))
-hl.bind(mainMod .. " + CONTROL + mouse_down", hl.dsp.focus({ workspace = "m+1" }))
+-- Mouse wheel: scroll down = next workspace, up = previous.
+-- SUPER + wheel goes there; SUPER + SHIFT + wheel takes the window with you.
+hl.bind(mainMod .. " + mouse_down",         hl.dsp.focus({ workspace = "m+1" }))
+hl.bind(mainMod .. " + mouse_up",           hl.dsp.focus({ workspace = "m-1" }))
+hl.bind(mainMod .. " + SHIFT + mouse_down", hl.dsp.window.move({ workspace = "m+1" }))
+hl.bind(mainMod .. " + SHIFT + mouse_up",   hl.dsp.window.move({ workspace = "m-1" }))
+
+-- Overview: every workspace at once (~/.config/quickshell/rice/Overview.qml).
+-- Drag windows between workspaces, click one to go there.
+hl.bind(mainMod .. " + Tab", hl.dsp.exec_cmd("qs -c rice ipc call overview toggle"))
 
 -- Hidden workspaces
 -- Scratchpad: a hidden workspace you can pop open over any workspace

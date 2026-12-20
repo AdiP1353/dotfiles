@@ -1,8 +1,8 @@
 // The rice's own shell pieces, in the minimal style (THEME.md §3):
 // the always-on top bar (one per screen), the app launcher, the window
 // switcher (ALT + Tab), the shortcuts window (SUPER + H) and the display
-// switcher (SUPER + P) and the window menu (right-click the bar's window
-// title, or SUPER + M).
+// switcher (SUPER + P), the window menu (right-click the bar's window
+// title, or SUPER + M) and the workspace overview (SUPER + Tab).
 // noctalia still provides notifications, the control centre and OSDs; its own
 // bar is switched off (bar.default.enabled = false in its config).
 //
@@ -13,10 +13,12 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
 
 ShellRoot {
     // read the launcher's /setups file straight away (singletons load lazily)
-    Component.onCompleted: console.log("rice: " + Setups.list.length + " setups")
+    // (RiceApps also starts keeping Hyprland's window list current from here)
+    Component.onCompleted: { console.log("rice: " + Setups.list.length + " setups"); RiceApps.norm(""); Hyprland.refreshToplevels() }
     Variants {
         model: Quickshell.screens
         Bar {}
@@ -30,6 +32,7 @@ ShellRoot {
     Shortcuts { id: shortcuts }
     DisplaySwitcher { id: display }
     WindowMenu { id: windowMenu }
+    Overview { id: overview }
 
     IpcHandler {
         target: "shortcuts"
@@ -53,10 +56,7 @@ ShellRoot {
         function list(): string { return Setups.list.map(x => x.name).join(", ") }
         // which app each line of a setup would open (dry run)
         function check(name: string): string {
-            const x = Setups.list.find(s => s.name === name)
-            if (!x) return "no setup " + name
-            return x.apps.map(a => a.ws + ": " + (a.app.startsWith("$") ? a.app : ((Setups.entryFor(a.app) || {}).id || "NOT FOUND (" + a.app + ")"))
-                + (a.app.startsWith("$") ? "" : (RiceApps.windowFor(RiceApps.hintsFor(Setups.entryFor(a.app))) ? " (open: will move)" : " (will start)"))).join(" | ")
+            return Setups.check(name, Hyprland.toplevels.values.map(t => t.lastIpcObject).filter(o => o && o.address))
         }
     }
 
@@ -74,6 +74,14 @@ ShellRoot {
         function openAtCursor(): void { windowMenu.showAtCursor() }   // ALT + right-click
         function close(): void { windowMenu.close() }
         function state(): string { return (windowMenu.open ? "open " : "closed ") + windowMenu.addr + " rows:" + windowMenu.rows.map(r => r.id).join(",") + " ws:" + windowMenu.workspaces.join(",") }
+    }
+
+    IpcHandler {   // SUPER + Tab, four-finger swipe up
+        target: "overview"
+        function toggle(): void { overview.toggle() }
+        function open(): void { if (!overview.open) overview.show() }
+        function close(): void { overview.close() }
+        function state(): string { return (overview.open ? "open " : "closed ") + overview.spaces.map(s => s.name + ":" + s.windows.length).join(" ") + " selected:" + overview.selected + " cols:" + overview.layout.cols }
     }
 
     IpcHandler {
