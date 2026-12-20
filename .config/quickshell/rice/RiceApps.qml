@@ -72,8 +72,11 @@ Singleton {
     // shortcuts after the game ("Godot Engine.desktop"), which uwsm rejects, so
     // those run their Exec line instead (steam steam://rungameid/N: starts Steam
     // if needed, then the game).
+    // Quickshell's entry.id never has the .desktop extension, so always add it:
+    // some ids end in ".desktop" as part of the name (Bitwarden's Flatpak is
+    // com.bitwarden.desktop, file com.bitwarden.desktop.desktop).
     function launch(entry) {
-        const id = String(entry.id).endsWith(".desktop") ? entry.id : entry.id + ".desktop"
+        const id = String(entry.id) + ".desktop"
         const cmd = (entry.command || []).filter(c => !/^%[a-zA-Z]$/.test(c))
         if (/^[A-Za-z0-9_.-]+$/.test(id) || !cmd.length)
             Quickshell.execDetached(["uwsm", "app", "--", id])
