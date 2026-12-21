@@ -54,6 +54,7 @@ PanelWindow {
             ["super shift w", "noctalia wallpaper panel", "background"],
             ["super t", "terminal", "kitty shell console"],
             ["copilot key", "drop-down terminal", "quake dropdown kitty quick shell"],
+            ["terminal: right-click", "terminal menu (shift in vim, btop...)", "kitty copy paste new tab window scrollback clear context"],
             ["super e", "files", "dolphin file manager explorer"],
             ["super n", "editor", "text notes gnome"],
             ["super c", "calculator", "maths calc"],
