@@ -2,7 +2,8 @@
 // the always-on top bar (one per screen), the app launcher, the window
 // switcher (ALT + Tab), the shortcuts window (SUPER + H) and the display
 // switcher (SUPER + P), the window menu (right-click the bar's window
-// title, or SUPER + M) and the workspace overview (SUPER + Tab).
+// title, or SUPER + M), the terminal menu (right-click in Kitty) and the
+// workspace overview (SUPER + Tab).
 // noctalia still provides notifications, the control centre and OSDs; its own
 // bar is switched off (bar.default.enabled = false in its config).
 //
@@ -32,6 +33,7 @@ ShellRoot {
     Shortcuts { id: shortcuts }
     DisplaySwitcher { id: display }
     WindowMenu { id: windowMenu }
+    TermMenu { id: termMenu }
     Overview { id: overview }
 
     IpcHandler {
@@ -74,6 +76,13 @@ ShellRoot {
         function openAtCursor(): void { windowMenu.showAtCursor() }   // ALT + right-click
         function close(): void { windowMenu.close() }
         function state(): string { return (windowMenu.open ? "open " : "closed ") + windowMenu.addr + " rows:" + windowMenu.rows.map(r => r.id).join(",") + " ws:" + windowMenu.workspaces.join(",") }
+    }
+
+    IpcHandler {   // right-click in Kitty (kitty.conf: mouse_map right)
+        target: "termmenu"
+        function openAtCursor(): void { termMenu.showAtCursor() }
+        function close(): void { termMenu.close() }
+        function state(): string { return (termMenu.open ? "open " : "closed ") + termMenu.addr + " row:" + termMenu.row }
     }
 
     IpcHandler {   // SUPER + Tab, four-finger swipe up
