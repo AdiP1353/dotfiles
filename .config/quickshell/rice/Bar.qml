@@ -4,8 +4,9 @@
 //           (click: go to the app playing it; right-click: play / pause),
 //           now playing (only while something plays: click to pause/play)
 //   centre  time and date
-//   right   tray icons, then  [usb nyx ·] [upd 3 ·] dnd · awake · wifi eduroam · vol 35% · bat 100%
-//           (usb only while a drive is mounted: click opens it, right-click ejects;
+//   right   tray icons, then  srv ok · [usb nyx ·] [upd 3 ·] dnd · awake · wifi eduroam · vol 35% · bat 100%
+//           (srv is the home server: ok, N down, N issues (late backup, full disk) or ? when
+//           it cannot be seen, and its waiting updates; click opens its window; usb only while a drive is mounted: click opens it, right-click ejects;
 //           upd only when updates wait: click to update; dnd / awake are toggles,
 //           dim when off)
 //           (dim lowercase label, bright value, dim dots between)
@@ -301,6 +302,21 @@ PanelWindow {
             Hit { onClicked: bar.trayOpen = !bar.trayOpen }
         }
         Dot { visible: SystemTray.items.values.length > 0 }
+
+        Item {  // srv: the home server (HomeServer.qml); click opens its window
+            id: srv
+            visible: HomeServer.present
+            width: srvRow.implicitWidth; height: srvRow.implicitHeight
+            readonly property bool bad: !HomeServer.unknown && HomeServer.problems > 0
+            Row {
+                id: srvRow
+                Label { text: "srv"; color: srv.bad ? Theme.error : Theme.textDim }
+                Val { text: HomeServer.word; color: srv.bad ? Theme.error : HomeServer.unknown ? Theme.textDim : Theme.text }
+                Label { visible: HomeServer.updates > 0 && !HomeServer.unknown; leftPadding: Theme.s2; rightPadding: 0; text: HomeServer.updates + " upd" }
+            }
+            Hit { onClicked: HomeServer.open() }
+        }
+        Dot { visible: srv.visible }
 
         Item {  // usb: a mounted USB drive (udiskie mounts it); click opens it, right-click ejects
             id: usb

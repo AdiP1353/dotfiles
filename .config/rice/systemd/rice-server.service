@@ -1,0 +1,12 @@
+[Unit]
+Description=Watch the home server and show its alerts (quickshell/server)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.config/quickshell/server/watch.py watch
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=graphical-session.target

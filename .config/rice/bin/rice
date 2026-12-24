@@ -350,7 +350,7 @@ cmd_install() {
     mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"
     link_to "$HOME/.local/bin/rice" "$RICE/bin/rice"
     local u
-    for u in rice-apply.service rice-apply.timer rice-spotify.service rice-spotify.path; do
+    for u in rice-apply.service rice-apply.timer rice-spotify.service rice-spotify.path rice-server.service; do
         link_to "$HOME/.config/systemd/user/$u" "$RICE/systemd/$u"
     done
     # The timer used to be wanted by timers.target (from boot); now it follows
@@ -363,6 +363,12 @@ cmd_install() {
         && systemctl --user start rice-spotify.path >/dev/null 2>&1 \
         && { ! systemctl --user is-active --quiet graphical-session.target || systemctl --user start rice-apply.timer >/dev/null 2>&1; } \
         && ok "automatic re-apply on (login, every 6h, Spotify updates)" || warn "could not enable the systemd user units"
+    # the home server watcher needs the `tank` command's folder
+    if [ -f "$HOME/home-server/tank" ]; then
+        systemctl --user enable rice-server.service >/dev/null 2>&1 \
+            && { ! systemctl --user is-active --quiet graphical-session.target || systemctl --user start rice-server.service >/dev/null 2>&1; } \
+            && ok "home server watcher on" || warn "could not enable rice-server.service"
+    fi
     run_parts
     say ""
     say "With sudo, once: re-apply after pacman updates, and the login screen:"
