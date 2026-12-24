@@ -539,6 +539,7 @@ ShellRoot {
     // other window. Closing it (Esc, SUPER + Q) ends the picker.
     FloatingWindow {
         id: win
+        CornerGuard {}   // a right-click on pixel (0, 0) crashed the shell: CornerGuard.qml
         title: "wallpapers"
         implicitWidth: 1240
         implicitHeight: 748

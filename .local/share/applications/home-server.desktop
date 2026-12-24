@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Home server
+Comment=What is up, what happened, waiting updates and the tank commands
+Exec=sh -c "exec \\$HOME/.config/quickshell/server/watch.py open"
+Icon=network-server
+Categories=System;Monitor;
+Keywords=server;tank;thefishtank;status;updates;docker;proxmox;
