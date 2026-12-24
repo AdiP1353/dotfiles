@@ -44,6 +44,10 @@ user called it perfect. Anything new or changed must look like this.
 Reference code: `~/.config/rice-greeter/LoginBox.qml` and
 `~/.config/quickshell/wallhaven/{Layout,LyBox,ActionButton,SearchField}.qml`.
 
+Every Quickshell window (`PanelWindow`, `FloatingWindow`, `PopupWindow`)
+needs `CornerGuard {}` as a direct child: on Qt 6.12.1 a right-click on a
+window's top-left pixel crashes the whole shell (`wallhaven/CornerGuard.qml`).
+
 | Rule | Value |
 |---|---|
 | Containers | **One kind of box**: a plain **2px border** in `on_surface_variant`, 0px corners, **no shadow**. No cards, no chips with their own styles |

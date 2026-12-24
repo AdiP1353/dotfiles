@@ -19,6 +19,7 @@ import Quickshell.Wayland
 
 PanelWindow {
     id: win
+    CornerGuard {}   // a right-click on pixel (0, 0) crashed the shell: CornerGuard.qml
     property bool open: false
     visible: open
 

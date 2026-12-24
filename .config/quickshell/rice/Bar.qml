@@ -30,6 +30,7 @@ import Quickshell.Widgets
 
 PanelWindow {
     id: bar
+    CornerGuard {}   // a right-click on pixel (0, 0) crashed the shell: CornerGuard.qml
     required property var modelData
     screen: modelData
 
